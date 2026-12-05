@@ -4536,3 +4536,98 @@ body.course-drag-active .ribbon-semester-group:not(.drag-origin) {
 .cgpa-grade-source.all-real { color: var(--neon-volt); }
 .cgpa-grade-source.mixed { color: var(--neon-amber); }
 .cgpa-grade-source.all-predicted { color: var(--text-muted); }
+
+/* I grade and re-major */
+.grade-source-tag.incomplete {
+  color: #0a0a0a;
+  background: var(--neon-amber);
+}
+.grade-source-tag.remajor {
+  color: #0a0a0a;
+  background: var(--neon-cyan);
+}
+.grade-result-cell.grade-accent-i {
+  border-color: var(--neon-amber);
+  border-style: dashed;
+  background: rgba(255, 170, 0, 0.06);
+}
+.grade-result-cell.grade-accent-i .grade-result-value {
+  color: var(--neon-amber);
+}
+.grade-result-cell.grade-accent-i .grade-letter {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+.remajor-grade-select {
+  background: var(--bg-surface-2);
+  border: 1px dashed var(--neon-amber);
+  color: var(--neon-amber);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  padding: 7px 10px;
+  outline: none;
+  cursor: pointer;
+  min-width: 190px;
+}
+.remajor-grade-select.has-result {
+  border: 1px solid var(--neon-cyan);
+  color: var(--neon-cyan);
+  background: rgba(0, 240, 255, 0.06);
+}
+
+/* Real vs predicted CGPA side by side */
+.cgpa-dual-readout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 6px 0 2px;
+}
+.cgpa-dual-col {
+  padding: 10px 12px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-mid);
+  text-align: center;
+}
+.cgpa-dual-col.real {
+  border: 2px solid var(--neon-volt);
+}
+.cgpa-dual-col.predicted {
+  border: 1px dashed var(--border-bright);
+}
+.cgpa-dual-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text-mid);
+}
+.cgpa-dual-col.real .cgpa-dual-label { color: var(--neon-volt); }
+.cgpa-dual-value {
+  font-family: var(--font-display);
+  font-size: 52px;
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin: 4px 0;
+}
+.cgpa-dual-col.predicted .cgpa-dual-value { opacity: 0.85; }
+.cgpa-dual-sub {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+}
+.cgpa-semester-chip .chip-kind {
+  font-size: 9px;
+  color: var(--text-muted);
+}
+.cgpa-semester-chip .chip-kind.real,
+.cgpa-semester-chip strong.chip-real,
+.sgpa-real {
+  color: var(--neon-volt) !important;
+}
+@media (max-width: 480px) {
+  .cgpa-dual-value { font-size: 38px; }
+  .cgpa-dual-readout { gap: 8px; }
+}

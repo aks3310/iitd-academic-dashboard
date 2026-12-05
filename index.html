@@ -477,16 +477,25 @@
           <span class="hud-corner-crosshair br"></span>
 
           <div class="cgpa-hero-header">
-            <div class="gauge-title">// PROJECTED CGPA // ALL SEMESTERS</div>
+            <div class="gauge-title">// CGPA // ALL SEMESTERS</div>
             <div class="status-pill safe" id="cgpaStatusPill">[ DISTINCTION ]</div>
           </div>
 
           <div class="cgpa-readout-center">
-            <div class="cgpa-readout-sub">CREDIT-WEIGHTED PERFORMANCE INDEX</div>
-            <div class="cgpa-readout-huge" id="cgpaValueDisplay">--.--</div>
-            <div class="cgpa-readout-scale">/ 10.00 CGPA</div>
+            <div class="cgpa-dual-readout">
+              <div class="cgpa-dual-col real">
+                <div class="cgpa-dual-label">✔ REAL CGPA</div>
+                <div class="cgpa-dual-value" id="cgpaRealValue">--.--</div>
+                <div class="cgpa-dual-sub" id="cgpaRealSub">NO REAL GRADES YET</div>
+              </div>
+              <div class="cgpa-dual-col predicted">
+                <div class="cgpa-dual-label">≈ PREDICTED CGPA</div>
+                <div class="cgpa-dual-value" id="cgpaPredictedValue">--.--</div>
+                <div class="cgpa-dual-sub" id="cgpaPredictedSub">FROM MARKS</div>
+              </div>
+            </div>
             <div class="cgpa-readout-caption" id="cgpaSummaryCaption">
-              Calculated across <strong style="color:var(--neon-volt)" id="cgpaCreditsSum">0</strong> registered credits • <span id="cgpaPointsSum">0.0</span> total grade points.
+              Projected (real grades where out, predicted for the rest): <strong id="cgpaValueDisplay">--.--</strong> across <strong style="color:var(--neon-volt)" id="cgpaCreditsSum">0</strong> credits • <span id="cgpaPointsSum">0.0</span> grade points.
             </div>
             <div class="cgpa-semester-breakdown" id="cgpaSemesterBreakdown" aria-label="SGPA by semester"></div>
           </div>
