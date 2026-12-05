@@ -561,7 +561,7 @@ class AcademicRunnerApp {
     courses.forEach(course => {
       const cr = parseFloat(course.credits) || 0;
       credits += cr;
-      points += this.calculateCourseGrade(course).assignedGrade * cr;
+      points += this.getEffectiveGrade(course).grade * cr;
     });
     return { gpa: credits > 0 ? points / credits : 0, credits, points };
   }
@@ -2341,23 +2341,65 @@ class AcademicRunnerApp {
     };
   }
 
+  // The real grade the institute awarded, or null when none has been entered
+  getActualGrade(course) {
+    if (!course || course.actualGrade === undefined || course.actualGrade === null || course.actualGrade === '') return null;
+    const g = parseInt(course.actualGrade, 10);
+    return Number.isInteger(g) && g >= 0 && g <= 10 ? g : null;
+  }
+
+  // Grade used for SGPA/CGPA: the real grade when entered, else the one predicted from marks
+  getEffectiveGrade(course) {
+    const predicted = this.calculateCourseGrade(course);
+    const actual = this.getActualGrade(course);
+    return {
+      grade: actual !== null ? actual : predicted.assignedGrade,
+      isActual: actual !== null,
+      predicted
+    };
+  }
+
+  setActualGrade(courseId, value) {
+    const course = this.courses.find(c => c.id === courseId);
+    if (!course) return;
+    const g = parseInt(value, 10);
+    if (value === '' || value === null || !Number.isInteger(g) || g < 0 || g > 10) {
+      delete course.actualGrade;
+      this.showToast(`${course.code} // REAL GRADE CLEARED, USING PREDICTION`);
+    } else {
+      course.actualGrade = g;
+      this.showToast(`${course.code} // REAL GRADE ${g} [${this.getGradeLetter(g)}] SAVED`);
+    }
+    this.saveCourses();
+    this.render();
+    window.sfx.playInputTick();
+  }
+
   calculateCgpaStats() {
     let totalCredits = 0;
     let totalPoints = 0;
     let gradeDistribution = { 10: 0, 9: 0, 8: 0, 7: 0, 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 0, 0: 0 };
     let easiestJump = null;
     let minMarginToHigher = 999999;
+    let actualCount = 0;
+    let actualCredits = 0;
 
     this.courses.forEach(course => {
       const credits = parseFloat(course.credits) || 0;
-      const gradeInfo = this.calculateCourseGrade(course);
+      const effective = this.getEffectiveGrade(course);
+      const gradeInfo = effective.predicted;
       course.computedGrade = gradeInfo;
 
       totalCredits += credits;
-      totalPoints += (gradeInfo.assignedGrade * credits);
-      gradeDistribution[gradeInfo.assignedGrade] = (gradeDistribution[gradeInfo.assignedGrade] || 0) + 1;
+      totalPoints += (effective.grade * credits);
+      gradeDistribution[effective.grade] = (gradeDistribution[effective.grade] || 0) + 1;
+      if (effective.isActual) {
+        actualCount++;
+        actualCredits += credits;
+      }
 
-      if (gradeInfo.nextHigherGrade !== null && gradeInfo.marginToHigher !== null && gradeInfo.marginToHigher > 0) {
+      // A course with its real grade in can no longer move up a tier
+      if (!effective.isActual && gradeInfo.nextHigherGrade !== null && gradeInfo.marginToHigher !== null && gradeInfo.marginToHigher > 0) {
         if (gradeInfo.marginToHigher < minMarginToHigher) {
           minMarginToHigher = gradeInfo.marginToHigher;
           easiestJump = {
@@ -2392,6 +2434,8 @@ class AcademicRunnerApp {
       totalPoints,
       gradeDistribution,
       activeCourseCount: this.courses.length,
+      actualCount,
+      actualCredits,
       easiestJump,
       jumpBoostText,
       semesterBreakdown
@@ -2417,6 +2461,15 @@ class AcademicRunnerApp {
 
     if (activeCountEl) activeCountEl.textContent = `${stats.activeCourseCount} ENROLLED SUBJECTS`;
     if (totalCreditsBannerEl) totalCreditsBannerEl.textContent = `${stats.totalCredits} REGISTERED CREDITS`;
+    const gradeSourceEl = document.getElementById('cgpaGradeSourceText');
+    if (gradeSourceEl) {
+      const predictedCount = stats.activeCourseCount - stats.actualCount;
+      gradeSourceEl.textContent = stats.activeCourseCount === 0 ? ''
+        : stats.actualCount === stats.activeCourseCount ? 'ALL GRADES REAL // CGPA IS FINAL'
+        : stats.actualCount === 0 ? 'ALL GRADES PREDICTED FROM MARKS'
+        : `${stats.actualCount} REAL • ${predictedCount} PREDICTED`;
+      gradeSourceEl.className = `cgpa-grade-source ${stats.actualCount === stats.activeCourseCount && stats.activeCourseCount > 0 ? 'all-real' : stats.actualCount > 0 ? 'mixed' : 'all-predicted'}`;
+    }
     if (valueDisplayEl) {
       valueDisplayEl.textContent = stats.totalCredits > 0 ? stats.sgpa.toFixed(2) : '--.--';
       if (stats.sgpa >= 9.0) {
@@ -2587,13 +2640,30 @@ class AcademicRunnerApp {
       const isOverridden = course.scoreOverride !== undefined && course.scoreOverride !== null && course.scoreOverride !== '';
       const activeScore = isOverridden ? parseFloat(course.scoreOverride) : autoScore;
       const gradeInfo = course.computedGrade || this.calculateCourseGrade(course);
+      const actualGrade = this.getActualGrade(course);
+      const isActual = actualGrade !== null;
+      const shownGrade = isActual ? actualGrade : gradeInfo.assignedGrade;
+      const gradeDiff = isActual ? actualGrade - gradeInfo.assignedGrade : 0;
+      const actualOptionsHtml = [
+        `<option value="" ${isActual ? '' : 'selected'}>NOT OUT YET (PREDICT)</option>`,
+        ...gradeLevels.map(g => `<option value="${g}" ${actualGrade === g ? 'selected' : ''}>${g} [${this.getGradeLetter(g)}]</option>`)
+      ].join('');
       const verifiedSet = new Set(course.verifiedGrades || []);
       const locked = this.isCourseLocked(course);
       const dis = locked ? 'disabled' : '';
 
       // Delta to higher and lower
       let marginStripHtml = '';
-      if (gradeInfo.assignedGrade === 10) {
+      if (isActual) {
+        marginStripHtml = `
+          <div class="margin-text-item">
+            <span>✔ <strong style="color:var(--neon-volt)">REAL GRADE ${actualGrade} [${this.getGradeLetter(actualGrade)}] ENTERED</strong>. SGPA and CGPA use it instead of the prediction.</span>
+          </div>
+          <div class="margin-text-item">
+            <span>Marks (${activeScore.toFixed(1)}) predicted Grade ${gradeInfo.assignedGrade} [${gradeInfo.letterGrade}] with the cutoffs below. Set the real grade to "NOT OUT YET" to go back to the prediction.</span>
+          </div>
+        `;
+      } else if (gradeInfo.assignedGrade === 10) {
         marginStripHtml = `
           <div class="margin-text-item">
             <span>★ <strong style="color:var(--neon-volt)">GRADE 10 [A] ACHIEVED</strong> (Marks: ${activeScore.toFixed(1)} / Cutoff: ${gradeInfo.currentCutoff})</span>
@@ -2652,7 +2722,7 @@ class AcademicRunnerApp {
         `;
       }).join('');
 
-      const stripTone = gradeInfo.assignedGrade >= 9 ? 'volt' : gradeInfo.assignedGrade >= 8 ? 'cyan' : gradeInfo.assignedGrade >= 6 ? 'amber' : 'crimson';
+      const stripTone = shownGrade >= 9 ? 'volt' : shownGrade >= 8 ? 'cyan' : shownGrade >= 6 ? 'amber' : 'crimson';
 
       return `
         <div class="cutoff-course-card tactical-card-corners ${locked ? 'is-locked' : ''}" data-course-id="${course.id}">
@@ -2704,10 +2774,21 @@ class AcademicRunnerApp {
                 </div>
               </div>
 
-              <div class="grade-result-cell grade-accent-${gradeInfo.assignedGrade}">
-                <div class="grade-result-label">ASSIGNED GRADE</div>
-                <div class="grade-result-value">${gradeInfo.assignedGrade} <span class="grade-letter">(${gradeInfo.letterGrade})</span></div>
-                <div class="grade-points-sub">${(gradeInfo.assignedGrade * course.credits).toFixed(1)} PTS (${course.credits} CR)</div>
+              <div class="input-labeled-cell actual-grade-cell">
+                <label>REAL GRADE AWARDED</label>
+                <select class="actual-grade-select ${isActual ? 'has-actual' : ''}" data-course-id="${course.id}" title="Enter the grade the institute actually gave you. It replaces the predicted grade in SGPA and CGPA.">
+                  ${actualOptionsHtml}
+                </select>
+                <div class="score-eval-subtext">${isActual ? 'Used in SGPA / CGPA' : 'Prediction used until set'}</div>
+              </div>
+
+              <div class="grade-result-cell grade-accent-${shownGrade} ${isActual ? 'is-actual' : 'is-predicted'}">
+                <div class="grade-result-label">
+                  <span class="grade-source-tag ${isActual ? 'actual' : 'predicted'}">${isActual ? '✔ REAL GRADE' : '≈ PREDICTED'}</span>
+                </div>
+                <div class="grade-result-value">${shownGrade} <span class="grade-letter">(${this.getGradeLetter(shownGrade)})</span></div>
+                <div class="grade-points-sub">${(shownGrade * course.credits).toFixed(1)} PTS (${course.credits} CR)</div>
+                ${isActual ? `<div class="grade-predicted-sub">PREDICTED ${gradeInfo.assignedGrade} [${gradeInfo.letterGrade}]${gradeDiff !== 0 ? ` • ${gradeDiff > 0 ? '+' : ''}${gradeDiff}` : ' • MATCH'}</div>` : ''}
               </div>
             </div>
           </div>
@@ -3216,6 +3297,9 @@ class AcademicRunnerApp {
     document.addEventListener('change', (e) => {
       if (e.target.classList && e.target.classList.contains('semester-move-select')) {
         this.moveCourseToSemester(e.target.dataset.courseId, e.target.value);
+      }
+      if (e.target.classList && e.target.classList.contains('actual-grade-select')) {
+        this.setActualGrade(e.target.dataset.courseId, e.target.value);
       }
     });
 

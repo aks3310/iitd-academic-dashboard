@@ -4481,3 +4481,58 @@ body.course-drag-active .ribbon-semester-group:not(.drag-origin) {
     gap: 10px;
   }
 }
+
+/* Real (awarded) grade vs grade predicted from marks */
+.actual-grade-select {
+  background: var(--bg-surface-2);
+  border: 1px dashed var(--border-mid);
+  color: var(--text-mid);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  padding: 7px 10px;
+  outline: none;
+  cursor: pointer;
+  min-width: 170px;
+}
+.actual-grade-select:focus { border-color: var(--neon-volt); }
+.actual-grade-select.has-actual {
+  border: 1px solid var(--neon-volt);
+  color: var(--neon-volt);
+  background: rgba(204, 255, 0, 0.06);
+}
+.grade-source-tag {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 1px 6px;
+}
+.grade-source-tag.actual {
+  color: #0a0a0a;
+  background: var(--neon-volt);
+}
+.grade-source-tag.predicted {
+  color: var(--text-muted);
+  border: 1px dashed var(--border-bright);
+}
+.grade-result-cell.is-predicted {
+  border-style: dashed;
+}
+.grade-result-cell.is-predicted .grade-result-value {
+  opacity: 0.85;
+}
+.grade-result-cell.is-actual {
+  border-width: 2px;
+}
+.grade-predicted-sub {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-muted);
+  letter-spacing: 0.06em;
+  margin-top: 3px;
+}
+.cgpa-grade-source.all-real { color: var(--neon-volt); }
+.cgpa-grade-source.mixed { color: var(--neon-amber); }
+.cgpa-grade-source.all-predicted { color: var(--text-muted); }
