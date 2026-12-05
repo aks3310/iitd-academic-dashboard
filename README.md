@@ -99,6 +99,7 @@ A high-octane academic performance tracking and error-margin HUD engineered spec
 - **Grade summary** counting how many courses sit at each grade (10 down to 0).
 - Course cards **grouped by semester**, each showing credits, marks/score, the assigned grade and grade points, how far you are from the next grade and your cushion above the current one.
 - **Editable cutoffs (grade 10 down to 0)** for every course, prefilled with crowd-sourced IITD first-year cutoffs where known (verified grades are starred). Reset one course or **Reset to baselines** for all.
+- **Real grade awarded**: once results are out, pick the grade you actually got on the course card. SGPA, CGPA, grade points and the grade summary then use that grade instead of the one predicted from marks. Each card is tagged `✔ REAL GRADE` or `≈ PREDICTED` (real ones also show what was predicted), the header counts how many grades are real vs predicted, and courses with a real grade drop out of the easiest-bump hint. Choose `NOT OUT YET` to go back to the prediction.
 - The score comes from your dashboard marks automatically; you can override it on the card and **sync** back to the auto-calculated value later.
 - Search box to filter enrolled courses, and **+ Enroll subject** to add a course from here.
 
