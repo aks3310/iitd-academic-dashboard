@@ -2619,6 +2619,22 @@ class AcademicRunnerApp {
 
     if (statCreditsEl) statCreditsEl.textContent = `${stats.totalCredits} CR`;
     if (statPointsEl) statPointsEl.textContent = `${stats.totalPoints.toFixed(1)} PTS`;
+    const pointsDescEl = document.getElementById('statCgpaPointsDesc');
+    if (pointsDescEl) {
+      pointsDescEl.textContent = stats.real.credits > 0
+        ? `Projected Σ (Grade × Credits). Real ${stats.real.points.toFixed(1)} • Predicted ${stats.predicted.points.toFixed(1)}.`
+        : `Projected Σ (Grade × Credits). Predicted ${stats.predicted.points.toFixed(1)}.`;
+    }
+    // Total points available: 10 per credit over the credits that count towards CGPA
+    const maxPoints = stats.totalCredits * 10;
+    const maxPointsEl = document.getElementById('statCgpaMaxPoints');
+    const maxPointsDescEl = document.getElementById('statCgpaMaxPointsDesc');
+    if (maxPointsEl) maxPointsEl.textContent = `${maxPoints.toFixed(0)} PTS`;
+    if (maxPointsDescEl) {
+      maxPointsDescEl.textContent = maxPoints > 0
+        ? `${(stats.totalPoints / maxPoints * 100).toFixed(1)}% secured • ${(maxPoints - stats.totalPoints).toFixed(1)} pts short of a perfect 10 over ${stats.totalCredits} CR.`
+        : 'Most points possible: every counted course at grade 10.';
+    }
 
     if (statJumpTitleEl) {
       if (stats.easiestJump) {

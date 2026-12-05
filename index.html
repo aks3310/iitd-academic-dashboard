@@ -527,13 +527,24 @@
             <div class="stat-cell-desc">Sum of credits for all subjects across every semester.</div>
           </div>
 
-          <div class="stat-cell">
-            <div class="stat-cell-top">
-              <span class="stat-cell-label">GRADE POINT SUM</span>
-              <span class="stat-cell-code">Σ(GR × CR)</span>
+          <div class="stat-cell-row">
+            <div class="stat-cell">
+              <div class="stat-cell-top">
+                <span class="stat-cell-label">GRADE POINT SUM</span>
+                <span class="stat-cell-code">Σ(GR × CR)</span>
+              </div>
+              <div class="stat-cell-val accent-cyan" id="statCgpaTotalPoints">0.0 PTS</div>
+              <div class="stat-cell-desc" id="statCgpaPointsDesc">Cumulative Σ (Grade Point × Credits) secured across your courses.</div>
             </div>
-            <div class="stat-cell-val accent-cyan" id="statCgpaTotalPoints">0.0 PTS</div>
-            <div class="stat-cell-desc">Cumulative Σ (Grade Point × Credits) secured across your courses.</div>
+
+            <div class="stat-cell">
+              <div class="stat-cell-top">
+                <span class="stat-cell-label">TOTAL POINTS</span>
+                <span class="stat-cell-code">Σ(10 × CR)</span>
+              </div>
+              <div class="stat-cell-val accent-volt" id="statCgpaMaxPoints">0 PTS</div>
+              <div class="stat-cell-desc" id="statCgpaMaxPointsDesc">Most points possible: every counted course at grade 10.</div>
+            </div>
           </div>
 
           <div class="stat-cell highlight-cell">

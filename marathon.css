@@ -4631,3 +4631,13 @@ body.course-drag-active .ribbon-semester-group:not(.drag-origin) {
   .cgpa-dual-value { font-size: 38px; }
   .cgpa-dual-readout { gap: 8px; }
 }
+
+/* Grade point sum and total points side by side */
+.cgpa-stats-stack .stat-cell-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 480px) {
+  .cgpa-stats-stack .stat-cell-row { grid-template-columns: 1fr; }
+}
