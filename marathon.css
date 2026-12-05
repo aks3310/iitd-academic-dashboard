@@ -4641,3 +4641,26 @@ body.course-drag-active .ribbon-semester-group:not(.drag-origin) {
 @media (max-width: 480px) {
   .cgpa-stats-stack .stat-cell-row { grid-template-columns: 1fr; }
 }
+
+/* Dropdown option lists: keep the open list dark and readable (native lists
+   otherwise inherit the select's tinted background or the OS light theme) */
+.actual-grade-select,
+.remajor-grade-select,
+.semester-move-select,
+#newCourseSemester {
+  color-scheme: dark;
+}
+.actual-grade-select option,
+.remajor-grade-select option,
+.semester-move-select option,
+#newCourseSemester option {
+  background-color: var(--bg-surface-2);
+  color: var(--text-high);
+}
+.actual-grade-select option:checked,
+.remajor-grade-select option:checked,
+.semester-move-select option:checked,
+#newCourseSemester option:checked {
+  background-color: #1f2a12;
+  color: var(--neon-volt);
+}
