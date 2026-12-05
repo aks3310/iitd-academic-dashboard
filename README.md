@@ -94,6 +94,8 @@ A high-octane academic performance tracking and error-margin HUD engineered spec
 
 ![CGPA by semester with editable grade cutoffs](docs/images/cgpa-by-semester.png)
 
+- **Real and predicted CGPA side by side**: *Real CGPA* counts only courses whose real grade you've entered (after any re-major), and *Predicted CGPA* grades every course from its marks. A **Projected** line below mixes the two (real where out, predicted for the rest). Each semester chip and semester header shows both real and predicted SGPA.
+- **I grade and re-major**: pick `I [INCOMPLETE]` as the real grade to leave a course out of SGPA/CGPA until it's converted. A **Re-major result** picker appears for I and E grades: an E can become D (cleared) or F (not cleared), as per IITD rules, and an I takes whatever regular grade you get. The new grade then replaces the original in SGPA/CGPA.
 - **Projected CGPA** across all semesters, with an **SGPA chip for each semester**, a colour-scaled CGPA bar, and a status pill (e.g. `DISTINCTION / HIGH HONORS`).
 - Total registered credits, total grade points (Σ grade point × credits), and **Easiest grade bump**: the course closest to its next grade, with how many marks it needs and the CGPA it would give.
 - **Grade summary** counting how many courses sit at each grade (10 down to 0).

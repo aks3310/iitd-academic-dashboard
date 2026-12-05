@@ -5,6 +5,11 @@ const STORAGE_KEY = 'iitd_runner_courses_v1';
 const ACTIVE_COURSE_KEY = 'iitd_runner_active_course_v1';
 const INITIALIZED_KEY = 'iitd_runner_initialized';
 const CUTOFFS_STORAGE_KEY = 'iitd_runner_grade_cutoffs_v1';
+
+// Real-grade special cases (IITD Courses of Study, General Rules)
+const INCOMPLETE_GRADE = 'I';   // I: incomplete, no grade points until converted
+const REMAJOR_E_GRADE = 2;      // E: eligible for one re-major attempt
+const REMAJOR_PASS_GRADE = 4;   // clearing the re-major converts E to D
 const SEMESTERS_KEY = 'iitd_runner_semesters_v1';
 const CURRENT_SEMESTER_KEY = 'iitd_runner_current_semester_v1';
 const COLLAPSED_SEMESTERS_KEY = 'iitd_runner_collapsed_semesters_v1';
@@ -554,14 +559,26 @@ class AcademicRunnerApp {
     return String(str).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   }
 
-  // Credit-weighted grade point average over a list of courses
-  calculateGpa(courses) {
+  // Credit-weighted grade point average over a list of courses.
+  // mode 'projected': real grade where entered, predicted otherwise (I grades left out)
+  // mode 'real':      only courses with a real (or re-major) grade, I grades left out
+  // mode 'predicted': every course at the grade its marks predict
+  calculateGpa(courses, mode = 'projected') {
     let credits = 0;
     let points = 0;
     courses.forEach(course => {
+      const effective = this.getEffectiveGrade(course);
+      let grade;
+      if (mode === 'predicted') {
+        grade = effective.predicted.assignedGrade;
+      } else {
+        if (effective.excluded) return;
+        if (mode === 'real' && !effective.isActual) return;
+        grade = effective.grade;
+      }
       const cr = parseFloat(course.credits) || 0;
       credits += cr;
-      points += this.getEffectiveGrade(course).grade * cr;
+      points += grade * cr;
     });
     return { gpa: credits > 0 ? points / credits : 0, credits, points };
   }
@@ -1613,6 +1630,7 @@ class AcademicRunnerApp {
       const credits = semCourses.reduce((sum, c) => sum + (parseFloat(c.credits) || 0), 0);
       const lockedCount = semCourses.filter(c => this.isCourseLocked(c)).length;
       const gpa = this.calculateGpa(semCourses);
+      const realGpa = this.calculateGpa(semCourses, 'real');
       const sid = this.escapeHtml(sem.id);
 
       return `
@@ -1626,7 +1644,8 @@ class AcademicRunnerApp {
             <div class="semester-header-meta">
               <span>${semCourses.length} COURSE${semCourses.length === 1 ? '' : 'S'}</span>
               <span>${credits} CR</span>
-              <span>SGPA <strong>${gpa.credits > 0 ? gpa.gpa.toFixed(2) : '--.--'}</strong></span>
+              <span>SGPA <strong title="Real grades where out, predicted for the rest">${gpa.credits > 0 ? gpa.gpa.toFixed(2) : '--.--'}</strong></span>
+              ${realGpa.credits > 0 ? `<span>REAL <strong class="sgpa-real">${realGpa.gpa.toFixed(2)}</strong></span>` : ''}
               ${lockedCount > 0 ? `<span class="semester-locked-count">${this.lockIcon(true, 10)} ${lockedCount} LOCKED</span>` : ''}
             </div>
             <span class="semester-drop-label" aria-hidden="true">DROP TO MOVE HERE</span>
@@ -2341,20 +2360,47 @@ class AcademicRunnerApp {
     };
   }
 
-  // The real grade the institute awarded, or null when none has been entered
+  // The real grade the institute awarded: 0-10, 'I' (incomplete), or null when none has been entered
   getActualGrade(course) {
     if (!course || course.actualGrade === undefined || course.actualGrade === null || course.actualGrade === '') return null;
+    if (String(course.actualGrade).toUpperCase() === INCOMPLETE_GRADE) return INCOMPLETE_GRADE;
     const g = parseInt(course.actualGrade, 10);
     return Number.isInteger(g) && g >= 0 && g <= 10 ? g : null;
   }
 
-  // Grade used for SGPA/CGPA: the real grade when entered, else the one predicted from marks
+  // Grades a re-major can turn the awarded grade into. IITD rules: an E can only
+  // become D (cleared) or F (not cleared); an I is converted to any regular grade.
+  getRemajorOptions(actual) {
+    if (actual === REMAJOR_E_GRADE) return [REMAJOR_PASS_GRADE, 0];
+    if (actual === INCOMPLETE_GRADE) return [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
+    return [];
+  }
+
+  getRemajorGrade(course, actual = this.getActualGrade(course)) {
+    if (!course || course.remajorGrade === undefined || course.remajorGrade === null || course.remajorGrade === '') return null;
+    const g = parseInt(course.remajorGrade, 10);
+    return this.getRemajorOptions(actual).includes(g) ? g : null;
+  }
+
+  // Grade used for SGPA/CGPA: a re-major result, else the real grade, else the one predicted from marks.
+  // A pending I grade has no value (grade: null) and is left out of SGPA/CGPA.
   getEffectiveGrade(course) {
     const predicted = this.calculateCourseGrade(course);
     const actual = this.getActualGrade(course);
+    const remajorEligible = this.getRemajorOptions(actual).length > 0;
+    const remajorResult = remajorEligible ? this.getRemajorGrade(course, actual) : null;
+    let grade;
+    if (remajorResult !== null) grade = remajorResult;
+    else if (actual === INCOMPLETE_GRADE) grade = null;
+    else if (actual !== null) grade = actual;
+    else grade = predicted.assignedGrade;
     return {
-      grade: actual !== null ? actual : predicted.assignedGrade,
+      grade,
+      excluded: grade === null,
       isActual: actual !== null,
+      isIncomplete: actual === INCOMPLETE_GRADE && remajorResult === null,
+      actual,
+      remajor: { eligible: remajorEligible, pending: remajorEligible && remajorResult === null, result: remajorResult },
       predicted
     };
   }
@@ -2362,13 +2408,35 @@ class AcademicRunnerApp {
   setActualGrade(courseId, value) {
     const course = this.courses.find(c => c.id === courseId);
     if (!course) return;
+    const prev = this.getActualGrade(course);
     const g = parseInt(value, 10);
-    if (value === '' || value === null || !Number.isInteger(g) || g < 0 || g > 10) {
+    if (String(value).toUpperCase() === INCOMPLETE_GRADE) {
+      course.actualGrade = INCOMPLETE_GRADE;
+      this.showToast(`${course.code} // I GRADE SAVED, LEFT OUT OF SGPA / CGPA`);
+    } else if (value === '' || value === null || !Number.isInteger(g) || g < 0 || g > 10) {
       delete course.actualGrade;
       this.showToast(`${course.code} // REAL GRADE CLEARED, USING PREDICTION`);
     } else {
       course.actualGrade = g;
       this.showToast(`${course.code} // REAL GRADE ${g} [${this.getGradeLetter(g)}] SAVED`);
+    }
+    // A re-major result only belongs to the grade it was taken for
+    if (this.getActualGrade(course) !== prev) delete course.remajorGrade;
+    this.saveCourses();
+    this.render();
+    window.sfx.playInputTick();
+  }
+
+  setRemajorGrade(courseId, value) {
+    const course = this.courses.find(c => c.id === courseId);
+    if (!course) return;
+    const g = parseInt(value, 10);
+    if (value === '' || !this.getRemajorOptions(this.getActualGrade(course)).includes(g)) {
+      delete course.remajorGrade;
+      this.showToast(`${course.code} // RE-MAJOR RESULT PENDING`);
+    } else {
+      course.remajorGrade = g;
+      this.showToast(`${course.code} // RE-MAJOR GRADE ${g} [${this.getGradeLetter(g)}] SAVED`);
     }
     this.saveCourses();
     this.render();
@@ -2383,6 +2451,8 @@ class AcademicRunnerApp {
     let minMarginToHigher = 999999;
     let actualCount = 0;
     let actualCredits = 0;
+    let incompleteCount = 0;
+    let remajorPendingCount = 0;
 
     this.courses.forEach(course => {
       const credits = parseFloat(course.credits) || 0;
@@ -2390,9 +2460,14 @@ class AcademicRunnerApp {
       const gradeInfo = effective.predicted;
       course.computedGrade = gradeInfo;
 
-      totalCredits += credits;
-      totalPoints += (effective.grade * credits);
-      gradeDistribution[effective.grade] = (gradeDistribution[effective.grade] || 0) + 1;
+      if (effective.remajor.pending && !effective.excluded) remajorPendingCount++;
+      if (effective.excluded) {
+        incompleteCount++;
+      } else {
+        totalCredits += credits;
+        totalPoints += (effective.grade * credits);
+        gradeDistribution[effective.grade] = (gradeDistribution[effective.grade] || 0) + 1;
+      }
       if (effective.isActual) {
         actualCount++;
         actualCredits += credits;
@@ -2425,8 +2500,16 @@ class AcademicRunnerApp {
     }
 
     const semesterBreakdown = this.semesters
-      .map(sem => ({ sem, ...this.calculateGpa(this.getSemesterCourses(sem.id)) }))
-      .filter(row => row.credits > 0);
+      .map(sem => {
+        const courses = this.getSemesterCourses(sem.id);
+        return {
+          sem,
+          ...this.calculateGpa(courses),
+          real: this.calculateGpa(courses, 'real'),
+          predicted: this.calculateGpa(courses, 'predicted')
+        };
+      })
+      .filter(row => row.predicted.credits > 0);
 
     return {
       sgpa,
@@ -2436,9 +2519,13 @@ class AcademicRunnerApp {
       activeCourseCount: this.courses.length,
       actualCount,
       actualCredits,
+      incompleteCount,
+      remajorPendingCount,
       easiestJump,
       jumpBoostText,
-      semesterBreakdown
+      semesterBreakdown,
+      real: this.calculateGpa(this.courses, 'real'),
+      predicted: this.calculateGpa(this.courses, 'predicted')
     };
   }
 
@@ -2461,31 +2548,47 @@ class AcademicRunnerApp {
 
     if (activeCountEl) activeCountEl.textContent = `${stats.activeCourseCount} ENROLLED SUBJECTS`;
     if (totalCreditsBannerEl) totalCreditsBannerEl.textContent = `${stats.totalCredits} REGISTERED CREDITS`;
+    const realValEl = document.getElementById('cgpaRealValue');
+    const realSubEl = document.getElementById('cgpaRealSub');
+    const predValEl = document.getElementById('cgpaPredictedValue');
+    const predSubEl = document.getElementById('cgpaPredictedSub');
+    if (realValEl) realValEl.textContent = stats.real.credits > 0 ? stats.real.gpa.toFixed(2) : '--.--';
+    if (realSubEl) {
+      realSubEl.textContent = stats.real.credits > 0
+        ? `${stats.actualCount - stats.incompleteCount} COURSE${stats.actualCount - stats.incompleteCount === 1 ? '' : 'S'} • ${stats.real.credits} CR`
+        : 'NO REAL GRADES YET';
+    }
+    if (predValEl) predValEl.textContent = stats.predicted.credits > 0 ? stats.predicted.gpa.toFixed(2) : '--.--';
+    if (predSubEl) predSubEl.textContent = stats.predicted.credits > 0 ? `FROM MARKS • ALL ${stats.activeCourseCount} COURSE${stats.activeCourseCount === 1 ? '' : 'S'} • ${stats.predicted.credits} CR` : 'FROM MARKS';
     const gradeSourceEl = document.getElementById('cgpaGradeSourceText');
     if (gradeSourceEl) {
       const predictedCount = stats.activeCourseCount - stats.actualCount;
       gradeSourceEl.textContent = stats.activeCourseCount === 0 ? ''
-        : stats.actualCount === stats.activeCourseCount ? 'ALL GRADES REAL // CGPA IS FINAL'
+        : stats.actualCount === stats.activeCourseCount ? (stats.incompleteCount + stats.remajorPendingCount > 0 ? 'ALL GRADES REAL' : 'ALL GRADES REAL // CGPA IS FINAL')
         : stats.actualCount === 0 ? 'ALL GRADES PREDICTED FROM MARKS'
         : `${stats.actualCount} REAL • ${predictedCount} PREDICTED`;
+      const extras = [];
+      if (stats.incompleteCount > 0) extras.push(`${stats.incompleteCount} I GRADE NOT COUNTED`);
+      if (stats.remajorPendingCount > 0) extras.push(`${stats.remajorPendingCount} RE-MAJOR PENDING`);
+      if (extras.length) gradeSourceEl.textContent += ` • ${extras.join(' • ')}`;
       gradeSourceEl.className = `cgpa-grade-source ${stats.actualCount === stats.activeCourseCount && stats.activeCourseCount > 0 ? 'all-real' : stats.actualCount > 0 ? 'mixed' : 'all-predicted'}`;
     }
+    const tone = v => v >= 9.0 ? 'volt' : v >= 8.0 ? 'cyan' : v >= 7.0 ? 'amber' : 'crimson';
+    const paint = (el, v, glow) => {
+      if (!el) return;
+      const t = tone(v);
+      el.style.color = `var(--neon-${t})`;
+      el.style.textShadow = glow ? `0 0 25px var(--neon-${t}-glow)` : 'none';
+    };
     if (valueDisplayEl) {
       valueDisplayEl.textContent = stats.totalCredits > 0 ? stats.sgpa.toFixed(2) : '--.--';
-      if (stats.sgpa >= 9.0) {
-        valueDisplayEl.style.color = 'var(--neon-volt)';
-        valueDisplayEl.style.textShadow = '0 0 25px var(--neon-volt-glow)';
-      } else if (stats.sgpa >= 8.0) {
-        valueDisplayEl.style.color = 'var(--neon-cyan)';
-        valueDisplayEl.style.textShadow = '0 0 25px var(--neon-cyan-glow)';
-      } else if (stats.sgpa >= 7.0) {
-        valueDisplayEl.style.color = 'var(--neon-amber)';
-        valueDisplayEl.style.textShadow = '0 0 25px var(--neon-amber-glow)';
-      } else {
-        valueDisplayEl.style.color = 'var(--neon-crimson)';
-        valueDisplayEl.style.textShadow = '0 0 25px var(--neon-crimson-glow)';
-      }
+      paint(valueDisplayEl, stats.sgpa, false);
     }
+    if (realValEl) {
+      if (stats.real.credits > 0) paint(realValEl, stats.real.gpa, true);
+      else { realValEl.style.color = 'var(--text-muted)'; realValEl.style.textShadow = 'none'; }
+    }
+    paint(predValEl, stats.predicted.gpa, false);
 
     if (statusPillEl) {
       if (stats.totalCredits === 0) {
@@ -2534,8 +2637,9 @@ class AcademicRunnerApp {
       breakdownEl.innerHTML = stats.semesterBreakdown.map(row => `
         <span class="cgpa-semester-chip ${row.sem.id === this.currentSemesterId ? 'is-current' : ''}">
           <span>${this.escapeHtml(row.sem.name.toUpperCase())}</span>
-          <strong>${row.gpa.toFixed(2)}</strong>
-          <span class="cgpa-semester-chip-cr">${row.credits} CR</span>
+          <span class="chip-kind real">REAL</span><strong class="chip-real">${row.real.credits > 0 ? row.real.gpa.toFixed(2) : '--.--'}</strong>
+          <span class="chip-kind">PRED</span><strong class="chip-pred">${row.predicted.gpa.toFixed(2)}</strong>
+          <span class="cgpa-semester-chip-cr">${row.predicted.credits} CR</span>
         </span>
       `).join('');
       breakdownEl.style.display = stats.semesterBreakdown.length > 0 ? 'flex' : 'none';
@@ -2640,21 +2744,56 @@ class AcademicRunnerApp {
       const isOverridden = course.scoreOverride !== undefined && course.scoreOverride !== null && course.scoreOverride !== '';
       const activeScore = isOverridden ? parseFloat(course.scoreOverride) : autoScore;
       const gradeInfo = course.computedGrade || this.calculateCourseGrade(course);
-      const actualGrade = this.getActualGrade(course);
+      const effective = this.getEffectiveGrade(course);
+      const actualGrade = effective.actual;
       const isActual = actualGrade !== null;
-      const shownGrade = isActual ? actualGrade : gradeInfo.assignedGrade;
-      const gradeDiff = isActual ? actualGrade - gradeInfo.assignedGrade : 0;
+      const isIncomplete = effective.isIncomplete;
+      const remajor = effective.remajor;
+      const viaRemajor = remajor.result !== null;
+      // shownGrade is a number, or 'I' while an incomplete is unresolved
+      const shownGrade = isIncomplete ? INCOMPLETE_GRADE : effective.grade;
+      const shownLetter = isIncomplete ? 'INCOMPLETE' : this.getGradeLetter(shownGrade);
+      const gradeDiff = isActual && !isIncomplete ? shownGrade - gradeInfo.assignedGrade : 0;
       const actualOptionsHtml = [
         `<option value="" ${isActual ? '' : 'selected'}>NOT OUT YET (PREDICT)</option>`,
-        ...gradeLevels.map(g => `<option value="${g}" ${actualGrade === g ? 'selected' : ''}>${g} [${this.getGradeLetter(g)}]</option>`)
+        ...gradeLevels.map(g => `<option value="${g}" ${actualGrade === g ? 'selected' : ''}>${g} [${this.getGradeLetter(g)}]</option>`),
+        `<option value="${INCOMPLETE_GRADE}" ${actualGrade === INCOMPLETE_GRADE ? 'selected' : ''}>I [INCOMPLETE]</option>`
       ].join('');
+      const remajorOptionsHtml = remajor.eligible ? [
+        `<option value="" ${viaRemajor ? '' : 'selected'}>PENDING${actualGrade === INCOMPLETE_GRADE ? ' (NOT COUNTED)' : ` (COUNTS AS ${this.getGradeLetter(actualGrade)})`}</option>`,
+        ...this.getRemajorOptions(actualGrade).map(g => {
+          const label = actualGrade === REMAJOR_E_GRADE
+            ? (g === REMAJOR_PASS_GRADE ? `CLEARED → ${g} [${this.getGradeLetter(g)}]` : `NOT CLEARED → ${g} [${this.getGradeLetter(g)}]`)
+            : `${g} [${this.getGradeLetter(g)}]`;
+          return `<option value="${g}" ${remajor.result === g ? 'selected' : ''}>${label}</option>`;
+        })
+      ].join('') : '';
+      const sourceTag = viaRemajor ? '↻ AFTER RE-MAJOR' : isIncomplete ? '⏸ I GRADE' : isActual ? '✔ REAL GRADE' : '≈ PREDICTED';
+      const sourceClass = viaRemajor ? 'remajor' : isIncomplete ? 'incomplete' : isActual ? 'actual' : 'predicted';
       const verifiedSet = new Set(course.verifiedGrades || []);
       const locked = this.isCourseLocked(course);
       const dis = locked ? 'disabled' : '';
 
       // Delta to higher and lower
       let marginStripHtml = '';
-      if (isActual) {
+      if (isIncomplete) {
+        marginStripHtml = `
+          <div class="margin-text-item">
+            <span>⏸ <strong style="color:var(--neon-amber)">I GRADE (INCOMPLETE)</strong>. This course is left out of SGPA and CGPA until it is converted to a regular grade.</span>
+          </div>
+          <div class="margin-text-item">
+            <span>Once you take the re-major / pending components, enter the grade you get under RE-MAJOR RESULT. Marks currently predict Grade ${gradeInfo.assignedGrade} [${gradeInfo.letterGrade}].</span>
+          </div>
+        `;
+      } else if (remajor.eligible) {
+        marginStripHtml = `
+          <div class="margin-text-item">
+            <span>↻ <strong style="color:var(--neon-amber)">E GRADE // RE-MAJOR ${viaRemajor ? 'DONE' : 'ELIGIBLE'}</strong>. ${viaRemajor
+              ? `SGPA and CGPA now use ${remajor.result} [${this.getGradeLetter(remajor.result)}] instead of the original E.`
+              : 'One re-major attempt is allowed: clearing it converts the E to a D, otherwise it becomes an F. Counted as E until you enter the result.'}</span>
+          </div>
+        `;
+      } else if (isActual) {
         marginStripHtml = `
           <div class="margin-text-item">
             <span>✔ <strong style="color:var(--neon-volt)">REAL GRADE ${actualGrade} [${this.getGradeLetter(actualGrade)}] ENTERED</strong>. SGPA and CGPA use it instead of the prediction.</span>
@@ -2722,7 +2861,7 @@ class AcademicRunnerApp {
         `;
       }).join('');
 
-      const stripTone = shownGrade >= 9 ? 'volt' : shownGrade >= 8 ? 'cyan' : shownGrade >= 6 ? 'amber' : 'crimson';
+      const stripTone = isIncomplete ? 'amber' : shownGrade >= 9 ? 'volt' : shownGrade >= 8 ? 'cyan' : shownGrade >= 6 ? 'amber' : 'crimson';
 
       return `
         <div class="cutoff-course-card tactical-card-corners ${locked ? 'is-locked' : ''}" data-course-id="${course.id}">
@@ -2779,16 +2918,26 @@ class AcademicRunnerApp {
                 <select class="actual-grade-select ${isActual ? 'has-actual' : ''}" data-course-id="${course.id}" title="Enter the grade the institute actually gave you. It replaces the predicted grade in SGPA and CGPA.">
                   ${actualOptionsHtml}
                 </select>
-                <div class="score-eval-subtext">${isActual ? 'Used in SGPA / CGPA' : 'Prediction used until set'}</div>
+                <div class="score-eval-subtext">${isIncomplete ? 'Not counted in SGPA / CGPA' : isActual ? 'Used in SGPA / CGPA' : 'Prediction used until set'}</div>
               </div>
 
-              <div class="grade-result-cell grade-accent-${shownGrade} ${isActual ? 'is-actual' : 'is-predicted'}">
+              ${remajor.eligible ? `
+              <div class="input-labeled-cell remajor-cell">
+                <label>RE-MAJOR RESULT</label>
+                <select class="remajor-grade-select ${viaRemajor ? 'has-result' : ''}" data-course-id="${course.id}" title="${actualGrade === INCOMPLETE_GRADE ? 'Grade the I was converted to after the re-major' : 'Result of the re-major for this E grade (D if cleared, F if not)'}">
+                  ${remajorOptionsHtml}
+                </select>
+                <div class="score-eval-subtext">${viaRemajor ? `Replaces ${actualGrade === INCOMPLETE_GRADE ? 'I' : 'E'} in SGPA / CGPA` : 'Enter once the result is out'}</div>
+              </div>` : ''}
+
+              <div class="grade-result-cell grade-accent-${isIncomplete ? 'i' : shownGrade} is-${sourceClass === 'predicted' ? 'predicted' : 'actual'}">
                 <div class="grade-result-label">
-                  <span class="grade-source-tag ${isActual ? 'actual' : 'predicted'}">${isActual ? '✔ REAL GRADE' : '≈ PREDICTED'}</span>
+                  <span class="grade-source-tag ${sourceClass}">${sourceTag}</span>
                 </div>
-                <div class="grade-result-value">${shownGrade} <span class="grade-letter">(${this.getGradeLetter(shownGrade)})</span></div>
-                <div class="grade-points-sub">${(shownGrade * course.credits).toFixed(1)} PTS (${course.credits} CR)</div>
-                ${isActual ? `<div class="grade-predicted-sub">PREDICTED ${gradeInfo.assignedGrade} [${gradeInfo.letterGrade}]${gradeDiff !== 0 ? ` • ${gradeDiff > 0 ? '+' : ''}${gradeDiff}` : ' • MATCH'}</div>` : ''}
+                <div class="grade-result-value">${shownGrade} <span class="grade-letter">(${shownLetter})</span></div>
+                <div class="grade-points-sub">${isIncomplete ? `NOT COUNTED (${course.credits} CR)` : `${(shownGrade * course.credits).toFixed(1)} PTS (${course.credits} CR)`}</div>
+                ${viaRemajor ? `<div class="grade-predicted-sub">ORIGINAL ${actualGrade === INCOMPLETE_GRADE ? 'I' : `${actualGrade} [${this.getGradeLetter(actualGrade)}]`} → RE-MAJOR</div>` : ''}
+                ${isActual && !isIncomplete ? `<div class="grade-predicted-sub">PREDICTED ${gradeInfo.assignedGrade} [${gradeInfo.letterGrade}]${gradeDiff !== 0 ? ` • ${gradeDiff > 0 ? '+' : ''}${gradeDiff}` : ' • MATCH'}</div>` : ''}
               </div>
             </div>
           </div>
@@ -2825,12 +2974,14 @@ class AcademicRunnerApp {
     const cardsHtml = this.semesters.map(sem => {
       const semCourses = filtered.filter(c => c.semesterId === sem.id);
       if (semCourses.length === 0) return '';
-      const gpa = this.calculateGpa(this.getSemesterCourses(sem.id));
+      const semAll = this.getSemesterCourses(sem.id);
+      const real = this.calculateGpa(semAll, 'real');
+      const pred = this.calculateGpa(semAll, 'predicted');
       return `
         <div class="cutoff-semester-header ${sem.id === this.currentSemesterId ? 'is-current' : ''}">
           <span class="cutoff-semester-name">${this.escapeHtml(sem.name.toUpperCase())}</span>
           ${sem.id === this.currentSemesterId ? '<span class="semester-current-pill">CURRENT</span>' : ''}
-          <span class="cutoff-semester-meta">${gpa.credits} CR • SGPA <strong>${gpa.gpa.toFixed(2)}</strong></span>
+          <span class="cutoff-semester-meta">${pred.credits} CR • REAL SGPA <strong class="sgpa-real">${real.credits > 0 ? real.gpa.toFixed(2) : '--.--'}</strong> • PREDICTED SGPA <strong>${pred.gpa.toFixed(2)}</strong></span>
         </div>
         ${semCourses.map(cutoffCardHtml).join('')}
       `;
@@ -3300,6 +3451,9 @@ class AcademicRunnerApp {
       }
       if (e.target.classList && e.target.classList.contains('actual-grade-select')) {
         this.setActualGrade(e.target.dataset.courseId, e.target.value);
+      }
+      if (e.target.classList && e.target.classList.contains('remajor-grade-select')) {
+        this.setRemajorGrade(e.target.dataset.courseId, e.target.value);
       }
     });
 
